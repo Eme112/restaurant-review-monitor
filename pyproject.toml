@@ -17,3 +17,11 @@ dev = [
     "matplotlib>=3.11.2",
     "python-dotenv>=1.2.4",
 ]
+
+# Code style used in the course (ECBS-5147).
+[tool.isort]
+profile = "black"
+src_paths = ["."]
+
+[tool.black]
+line-length = 120
