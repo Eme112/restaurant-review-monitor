@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -13,13 +14,20 @@ from app.aws_tracker import record_external_call
 
 _ORIGINAL_MARKER = "(Original)"
 _TRANSLATED_MARKER = "(Translated by Google)"
+_LINE_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
 
 
 def _original_text(text: str) -> str:
-    """Drop Google's translation and keep the text as the reviewer wrote it."""
+    """Drop Google's translation, if any, and keep the text as the reviewer wrote it."""
+    text = _LINE_BREAK.sub("\n", text)
     if _ORIGINAL_MARKER in text:
         text = text.split(_ORIGINAL_MARKER, 1)[1]
     return text.split(_TRANSLATED_MARKER, 1)[0].strip()
+
+
+def _short_id(value: str) -> str:
+    """First 16 hex characters of the SHA-1: stable across fetches, short in Bedrock prompts."""
+    return hashlib.sha1(value.encode("utf-8")).hexdigest()[:16]
 
 
 def _date(item: dict, timestamp: int) -> str:
@@ -37,12 +45,16 @@ def _normalize(item: dict, restaurant_id: str) -> dict | None:
     rating = item.get("review_rating")
     if not text or not timestamp or not rating:
         return None
-    review_id = item.get("review_id")
-    if not review_id:
-        author = item.get("autor_id") or item.get("author_id")
-        review_id = hashlib.sha1(f"{author}|{timestamp}".encode("utf-8")).hexdigest()[:16]
+    # Google's review IDs are ~70 characters long, so they are hashed to the 16-hex format.
+    source_id = item.get("review_id") or f"{item.get('autor_id') or item.get('author_id')}|{timestamp}"
     return schema.new_review(
-        str(review_id), restaurant_id, "outscraper", _date(item, int(timestamp)), int(timestamp), int(rating), text
+        _short_id(str(source_id)),
+        restaurant_id,
+        "outscraper",
+        _date(item, int(timestamp)),
+        int(timestamp),
+        int(rating),
+        text,
     )
 
 
