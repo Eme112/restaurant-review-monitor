@@ -8,6 +8,8 @@ import streamlit as st
 from app.aws_tracker import clear_call_log, get_call_log
 
 EXTERNAL_SERVICES = {"outscraper"}  # logged with record_external_call: shown, but not counted as AWS calls
+# Storage reads a file that does not exist yet (e.g. no owner report saved): logged, but not a failure.
+EXPECTED_ERROR_CODES = {"NoSuchKey"}
 
 _LOG_FIELDS = ["timestamp", "service", "operation", "request_id", "latency_ms", "status", "error_code", "cost_usd"]
 _COST_FORMAT = st.column_config.NumberColumn(format="%.7f")  # 7 decimals: an S3 GET costs $0.0000004
@@ -24,17 +26,30 @@ _CALL_COLUMNS = {
 }
 
 
+def _with_flags(log: pd.DataFrame) -> pd.DataFrame:
+    """Add boolean columns: a real error, and an expected "not found" (see EXPECTED_ERROR_CODES)."""
+    error = log["status"] == "error"
+    expected = log["error_code"].isin(EXPECTED_ERROR_CODES)
+    return log.assign(real_error=error & ~expected, not_found=error & expected)
+
+
 def _show_metrics(log: pd.DataFrame) -> None:
     """Totals for the AWS calls (external calls such as Outscraper are left out)."""
     aws = log[~log["service"].isin(EXTERNAL_SERVICES)]
     columns = st.columns(4)
     columns[0].metric("AWS calls", len(aws))
     columns[1].metric("Successful", int((aws["status"] == "ok").sum()))
-    columns[2].metric("Errors", int((aws["status"] == "error").sum()))
+    columns[2].metric("Errors", int(aws["real_error"].sum()))
     columns[3].metric("Estimated cost (USD)", f"${aws['cost_usd'].sum():.6f}")
+    notes = []
     mocks = int((aws["status"] == "mock").sum())
     if mocks:
-        st.caption(f"{mocks} of these are mock calls: they never reached AWS and cost nothing.")
+        notes.append(f"{mocks} mock calls never reached AWS and cost nothing.")
+    not_found = int(aws["not_found"].sum())
+    if not_found:
+        notes.append(f"{not_found} S3 reads found no file yet (NoSuchKey), e.g. no owner report saved: expected.")
+    if notes:
+        st.caption(" ".join(notes))
 
 
 def _show_calls(log: pd.DataFrame) -> None:
@@ -60,7 +75,8 @@ def _show_per_service(log: pd.DataFrame) -> None:
     summary = log.groupby("service").agg(
         calls=("status", "size"),
         successful=("status", lambda status: int(status.isin(["ok", "external"]).sum())),
-        errors=("status", lambda status: int((status == "error").sum())),
+        errors=("real_error", "sum"),
+        not_found=("not_found", "sum"),
         mock=("status", lambda status: int((status == "mock").sum())),
         cost_usd=("cost_usd", "sum"),
     )
@@ -70,6 +86,7 @@ def _show_per_service(log: pd.DataFrame) -> None:
             "calls": "Calls",
             "successful": "Successful",
             "errors": "Errors",
+            "not_found": "Not found",
             "mock": "Mock",
             "cost_usd": "Est. cost (USD)",
         }
@@ -86,7 +103,7 @@ def render_panel() -> None:
             st.caption("No AWS calls yet in this session.")
             return
 
-        log = pd.DataFrame(records, columns=_LOG_FIELDS)
+        log = _with_flags(pd.DataFrame(records, columns=_LOG_FIELDS))
         _show_metrics(log)
         _show_calls(log)
         _show_per_service(log)
