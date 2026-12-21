@@ -89,15 +89,16 @@ mention a reservation, which matches the queue complaints above.
 ## Costs
 <!-- Owner: Shehryar -->
 Estimated with the price table in [app/pricing.py](app/pricing.py) (eu-west-1 list prices, free tiers ignored), from
-the app's call log of the analysis run ([CSV](results/call_logs/)) plus our development runs:
+the app's call log of the analysis run ([CSV](results/call_logs/)) plus our development tests. We built the app in mock
+mode, which makes no AWS calls, and made real calls only in two small tests before the analysis run. One was measured in
+the app's panel; the other is worked out from the reviews that were already processed when the analysis run started.
 
-- **Amazon Translate:** about 20,800 characters in 88 calls (analysis run 83 calls, $0.281; development test 5 calls, $0.030): **$0.31**
-- **Amazon Comprehend:** sentiment and key phrases for 127 reviews, 12 batch calls, 998 units of 100 characters: **$0.10**
+- **Amazon Translate:** about 22,100 characters in 91 calls (analysis run 83 calls, $0.281; development tests 8 calls, $0.051): **$0.33**
+- **Amazon Comprehend:** sentiment and key phrases for 127 reviews, about 1,060 units of 100 characters (analysis run 12 batch calls, $0.100; development test $0.006): **$0.11**
 - **Amazon Bedrock (Nova Lite):** 19 Converse calls for the topics (batches of 10 reviews), the two owner reports and the comparison: **$0.003**
 - **Amazon S3:** about 250 requests to read and write the review files, raw snapshots and reports, a few MB stored: **< $0.001**
-- **Development and test runs by the rest of the team** (small real batches; mock mode makes no AWS calls): allowance **$0.25**
 - Outscraper (third-party API, not AWS): free tier, $0
-- **Total: about $0.66, well under the $5 budget.**
+- **Total: about $0.44, well under the $5 budget.**
 
 The analysis run alone ([table](results/5_costs_by_service.md)): 350 AWS calls, 330 of them successful, so every service
 has more than 5. The 20 failures are expected `NoSuchKey` reads of owner reports that did not exist yet.
