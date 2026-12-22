@@ -42,7 +42,7 @@ EXAMPLES = [
     ),
     ("S3 put_object: $0.005 / 1,000", "s3", "put_object", {}, {}, 0.000005),
     ("S3 get_object: $0.0004 / 1,000", "s3", "get_object", {}, {}, 0.0000004),
-    ("Unknown operation costs nothing", "rekognition", "detect_labels", {}, {}, 0.0),
+    ("Unknown operation costs nothing", "sqs", "send_message", {}, {}, 0.0),
     ("Broken input never raises", "bedrock-runtime", "converse", {"modelId": NOVA_LITE}, {"usage": "oops"}, 0.0),
 ]  # fmt: skip
 
